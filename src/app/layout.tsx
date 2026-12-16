@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import { Be_Vietnam_Pro, Inter, Montserrat, Nunito } from "next/font/google";
 import { getSiteUrl } from "@/lib/seo";
 import "./globals.css";
@@ -113,14 +112,15 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${beVietnamPro.variable} ${nunito.variable} ${inter.variable} ${montserrat.variable} dark layout-pc h-full antialiased`}
     >
-      <body className="min-h-full bg-[#14151c] text-[#f3f4f6] font-sans selection:bg-[#9ea8ff]/30 selection:text-white overflow-x-hidden">
-        {children}
-        <Script
+      <head>
+        <script
           async
           src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4197596072689556"
           crossOrigin="anonymous"
-          strategy="afterInteractive"
         />
+      </head>
+      <body className="min-h-full bg-[#14151c] text-[#f3f4f6] font-sans selection:bg-[#9ea8ff]/30 selection:text-white overflow-x-hidden">
+        {children}
       </body>
     </html>
   );
