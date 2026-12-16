@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Be_Vietnam_Pro, Inter, Montserrat, Nunito } from "next/font/google";
 import { getSiteUrl } from "@/lib/seo";
 import "./globals.css";
@@ -44,7 +45,7 @@ export const metadata: Metadata = {
     "PhimMoi - Nền tảng xem phim trực tuyến chất lượng cao Full HD, 4K Vietsub, Thuyết Minh, Lồng Tiếng cùng Trợ lý AI và Kênh Chat cộng đồng.",
   keywords: [
     "PhimMoi",
-    "PhimMoi",
+    "PhimMoi Cinema",
     "xem phim online",
     "phim vietsub",
     "phim thuyết minh",
@@ -55,6 +56,9 @@ export const metadata: Metadata = {
   ],
   alternates: {
     canonical: getSiteUrl(),
+  },
+  other: {
+    "google-adsense-account": "ca-pub-4197596072689556",
   },
   robots: {
     index: true,
@@ -111,6 +115,12 @@ export default function RootLayout({
     >
       <body className="min-h-full bg-[#14151c] text-[#f3f4f6] font-sans selection:bg-[#9ea8ff]/30 selection:text-white overflow-x-hidden">
         {children}
+        <Script
+          async
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4197596072689556"
+          crossOrigin="anonymous"
+          strategy="afterInteractive"
+        />
       </body>
     </html>
   );

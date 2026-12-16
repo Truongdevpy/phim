@@ -2,12 +2,12 @@ import type { NextConfig } from "next";
 
 const CSP_DIRECTIVES = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.googletagservices.com https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://adservice.google.com https://*.googlesyndication.com https://*.doubleclick.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: data: https:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://phimapi.com https://ophim1.com https://phim.nguonc.com https://vsmov.com https://challenges.cloudflare.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://phimapi.com https://ophim1.com https://phim.nguonc.com https://vsmov.com https://challenges.cloudflare.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://*.googlesyndication.com https://*.doubleclick.net",
   "frame-src 'self' https: https://challenges.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",
