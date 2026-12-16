@@ -4,6 +4,43 @@ import { getSessionUser } from "@/lib/auth";
 
 const ACTIVE_WINDOW_MS = 25_000;
 
+const regionNames = new Intl.DisplayNames(["vi"], { type: "region" });
+
+function resolveClientMeta(request: Request) {
+  const fwd = request.headers.get("x-forwarded-for") ?? "";
+  const ip =
+    request.headers.get("x-real-ip")?.trim() ||
+    fwd.split(",")[0]?.trim() ||
+    "unknown";
+  const code = (
+    request.headers.get("x-vercel-ip-country") ||
+    request.headers.get("cf-ipcountry") ||
+    ""
+  )
+    .trim()
+    .toUpperCase();
+  let country = "Unknown";
+  if (code && code !== "XX" && code !== "T1") {
+    try {
+      const label = regionNames.of(code);
+      country = label ? `${label} (${code})` : code;
+    } catch {
+      country = code;
+    }
+  }
+  const cityRaw = request.headers.get("x-vercel-ip-city") ?? "";
+  let city = "";
+  if (cityRaw) {
+    try {
+      city = decodeURIComponent(cityRaw).trim().slice(0, 80);
+    } catch {
+      city = cityRaw.trim().slice(0, 80);
+    }
+  }
+  const ua = (request.headers.get("user-agent") ?? "").slice(0, 200);
+  return { ip: ip.slice(0, 64), country, city, ua };
+}
+
 async function getCounts() {
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
@@ -66,7 +103,17 @@ export async function POST(request: Request) {
   );
 
   if (body?.path) {
-    await supabase.from("page_views").insert({ path: currentPath });
+    const meta = resolveClientMeta(request);
+    await Promise.all([
+      supabase.from("page_views").insert({ path: currentPath }),
+      supabase.rpc("record_visitor", {
+        p_ip: meta.ip,
+        p_country: meta.country,
+        p_city: meta.city,
+        p_path: currentPath,
+        p_ua: meta.ua,
+      }),
+    ]);
   }
 
   return NextResponse.json(await getCounts());

@@ -10,6 +10,7 @@ import {
   Check,
   ClipboardList,
   Film,
+  Globe,
   Lock,
   Megaphone,
   MessageSquare,
@@ -22,10 +23,20 @@ import { DuxLogo } from "@/components/icons/AuraFlixIcons";
 import { AdsManager } from "./AdsManager";
 import { AiPoolManager } from "./AiPoolManager";
 
-type AdminTab = "overview" | "reports" | "chat" | "comments" | "members" | "ai-pool" | "ads" | "audit";
+type AdminTab = "overview" | "visitors" | "reports" | "chat" | "comments" | "members" | "ai-pool" | "ads" | "audit";
 
 interface AdminPayload {
-  stats: { online: number; views: number; comments: number; users: number };
+  stats: { online: number; views: number; visitors?: number; comments: number; users: number };
+  visitors?: Array<{
+    ip: string;
+    country: string;
+    city: string;
+    last_path: string;
+    user_agent: string;
+    visit_count: number;
+    first_seen: string;
+    last_seen: string;
+  }>;
   dailyViews: Array<{ date: string; count: number }>;
   topMovies: Array<{ slug: string; count: number }>;
   settings: Record<string, string>;
@@ -256,9 +267,10 @@ export function AdminDashboardView() {
 
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         {/* KPI STATS */}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           {[
             { label: "Người dùng Online thật", value: data?.stats.online ?? 0, color: "text-emerald-400" },
+            { label: "Số người đã truy cập (IP)", value: data?.stats.visitors ?? 0, color: "text-cyan-400" },
             { label: "Tổng lượt xem trang", value: data?.stats.views ?? 0, color: "text-[#7b93fe]" },
             { label: "Tổng bình luận", value: data?.stats.comments ?? 0, color: "text-[#f9b538]" },
             { label: "Báo lỗi chờ xử lý", value: openReportsCount, color: "text-rose-400" },
@@ -280,6 +292,7 @@ export function AdminDashboardView() {
           {(
             [
               { id: "overview", label: "Thống kê & Hero Banner", icon: BarChart3 },
+              { id: "visitors", label: `Khách truy cập (${data?.stats.visitors ?? 0})`, icon: Globe },
               { id: "reports", label: `Báo lỗi phim (${openReportsCount})`, icon: AlertTriangle },
               { id: "chat", label: "Kiểm duyệt Chat", icon: MessageSquare },
               { id: "comments", label: "Kiểm duyệt Bình luận", icon: Megaphone },
@@ -726,6 +739,70 @@ export function AdminDashboardView() {
         {tab === "ads" ? (
           <div className="mt-6">
             <AdsManager onToast={showToast} />
+          </div>
+        ) : null}
+
+        {tab === "visitors" ? (
+          <div className="mt-6 rounded-2xl border border-white/10 bg-[#1a2030] p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-display text-base font-extrabold text-white">
+                <Globe className="h-4 w-4 text-cyan-400" />
+                Khách truy cập theo IP &amp; Quốc gia ({data?.stats.visitors ?? 0} IP duy nhất)
+              </h2>
+              <span className="text-xs text-gray-400">Hiển thị tối đa 200 IP gần nhất</span>
+            </div>
+            {(data?.visitors ?? []).length === 0 ? (
+              <p className="text-xs text-gray-400">Chưa có dữ liệu khách truy cập (sẽ tự ghi nhận khi có lượt vào trang).</p>
+            ) : (
+              <>
+                <div className="mb-4 flex flex-wrap gap-2">
+                  {Array.from(
+                    (data?.visitors ?? []).reduce((acc, v) => {
+                      acc.set(v.country || "Unknown", (acc.get(v.country || "Unknown") ?? 0) + 1);
+                      return acc;
+                    }, new Map<string, number>())
+                  )
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([country, count]) => (
+                      <span
+                        key={country}
+                        className="rounded-lg border border-white/10 bg-[#14151c] px-3 py-1 text-xs font-semibold text-gray-200"
+                      >
+                        {country}: <span className="text-cyan-400">{count}</span>
+                      </span>
+                    ))}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-white/10 text-gray-400">
+                        <th className="py-2 pr-4 font-semibold">Địa chỉ IP</th>
+                        <th className="py-2 pr-4 font-semibold">Quốc gia / Thành phố</th>
+                        <th className="py-2 pr-4 font-semibold">Trang gần nhất</th>
+                        <th className="py-2 pr-4 font-semibold">Số lượt vào</th>
+                        <th className="py-2 font-semibold">Lần cuối</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06]">
+                      {(data?.visitors ?? []).map((v) => (
+                        <tr key={v.ip} className="hover:bg-white/[0.02]">
+                          <td className="py-2.5 pr-4 font-mono font-semibold text-cyan-300">{v.ip}</td>
+                          <td className="py-2.5 pr-4 text-white">
+                            {v.country}
+                            {v.city ? <span className="text-gray-400"> · {v.city}</span> : null}
+                          </td>
+                          <td className="max-w-[220px] truncate py-2.5 pr-4 text-[#9ea8ff]">{v.last_path}</td>
+                          <td className="py-2.5 pr-4 font-bold text-emerald-400">{v.visit_count}</td>
+                          <td className="py-2.5 text-gray-400">
+                            {new Date(v.last_seen).toLocaleString("vi-VN")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         ) : null}
 

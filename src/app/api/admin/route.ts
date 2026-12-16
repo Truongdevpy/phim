@@ -32,6 +32,7 @@ export async function GET() {
     { data: reports },
     { data: auditLogs },
     { data: recentViews },
+    { count: visitorsCount, data: visitors },
   ] = await Promise.all([
     supabase.from("presence").select("*", { count: "exact", head: true }),
     supabase.from("page_views").select("*", { count: "exact", head: true }),
@@ -44,6 +45,7 @@ export async function GET() {
     supabase.from("error_reports").select("*").order("id", { ascending: false }).limit(50),
     supabase.from("admin_audit_logs").select("*").order("id", { ascending: false }).limit(50),
     supabase.from("page_views").select("path, created_at").gte("created_at", sevenDaysAgo).limit(2000),
+    supabase.from("visitor_logs").select("*", { count: "exact" }).order("last_seen", { ascending: false }).limit(200),
   ]);
 
   // Aggregate 7-day chart & top viewed movie slugs
@@ -82,6 +84,7 @@ export async function GET() {
       stats: {
         online: onlineCount ?? 0,
         views: viewsCount ?? 0,
+        visitors: visitorsCount ?? 0,
         comments: commentsCount ?? 0,
         users: usersCount ?? 0,
       },
@@ -93,6 +96,7 @@ export async function GET() {
       members: members ?? [],
       reports: reports ?? [],
       auditLogs: auditLogs ?? [],
+      visitors: visitors ?? [],
     },
     { headers: { "Cache-Control": "no-store" } }
   );
