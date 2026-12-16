@@ -1,0 +1,10 @@
+/docs
+/temp
+/scripts
+/.agents
+/.claude
+/.vscode
+/supabase
+/.dux-ai-pool.json
+/.dux-ads-config.json
+tsconfig.tsbuildinfo

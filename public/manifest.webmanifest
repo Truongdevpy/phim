@@ -1,0 +1,33 @@
+{
+  "name": "PhimMoi - Xem Phim Online HD 4K",
+  "short_name": "PhimMoi",
+  "description": "Nền tảng xem phim trực tuyến Vietsub, Thuyết Minh HD 4K, phòng Xem Chung và Trợ lý AI.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#14151c",
+  "theme_color": "#14151c",
+  "lang": "vi",
+  "categories": ["entertainment", "video"],
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
