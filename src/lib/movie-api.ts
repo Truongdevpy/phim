@@ -1,7 +1,15 @@
 import type { HeroSlide, MovieItem } from "@/components/sites/auraflix/data";
 import { createSupabasePublicClient } from "./supabase/server";
 
-export type SourceProvider = "KKPhim" | "OPhim" | "NguonC" | "VSMov";
+export type SourceProvider =
+  | "KKPhim"
+  | "OPhim"
+  | "NguonC"
+  | "VSMov"
+  | "LZI-AI"
+  | "Maotai-AI"
+  | "BFZY-AI"
+  | "FFZY";
 
 export interface SourceEpisode {
   name: string;
@@ -35,6 +43,9 @@ export interface HomeCatalogData {
   koreanMovies: MovieItem[];
   chineseMovies: MovieItem[];
   vietnameseMovies: MovieItem[];
+  aiChineseMovies?: MovieItem[];
+  rebirthMovies?: MovieItem[];
+  comicAdaptations?: MovieItem[];
   adBannerText: string;
   adBannerHref: string;
 }
@@ -439,10 +450,285 @@ function normalizeNguonCServers(
   return servers;
 }
 
+function stripHtml(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+interface MacCmsVodItem {
+  vod_id?: number | string;
+  vod_name?: string;
+  vod_sub?: string;
+  vod_en?: string;
+  vod_pic?: string;
+  vod_year?: string;
+  vod_area?: string;
+  vod_remarks?: string;
+  vod_content?: string;
+  vod_blurb?: string;
+  type_name?: string;
+  vod_play_from?: string;
+  vod_play_url?: string;
+}
+
+interface MacCmsVodResponse {
+  list?: MacCmsVodItem[];
+}
+
+type MacCmsPrefix = "lzi" | "mt" | "bf" | "ff";
+
+function parseMacCmsServers(
+  provider: SourceProvider,
+  prefix: MacCmsPrefix,
+  playFromRaw?: string,
+  playUrlRaw?: string
+): MovieSourceServer[] {
+  const fromParts = (playFromRaw ?? "").split("$$$");
+  const urlGroups = (playUrlRaw ?? "").split("$$$");
+  const servers: MovieSourceServer[] = [];
+
+  for (let i = 0; i < urlGroups.length; i += 1) {
+    const groupStr = urlGroups[i]?.trim();
+    if (!groupStr) continue;
+    const srvLabel = fromParts[i]?.trim() || `Server #${i + 1}`;
+    const episodes: SourceEpisode[] = [];
+    const epTokens = groupStr.split("#").filter(Boolean);
+    for (let j = 0; j < epTokens.length; j += 1) {
+      const token = epTokens[j] ?? "";
+      const dollarIdx = token.indexOf("$");
+      const name =
+        dollarIdx > 0 ? token.slice(0, dollarIdx).trim() : `Tập ${j + 1}`;
+      const rawUrl = (dollarIdx >= 0 ? token.slice(dollarIdx + 1) : token).trim();
+      if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) continue;
+      const isM3u8 = /\.m3u8(\?|$)/i.test(rawUrl);
+      episodes.push({
+        name: name || `Tập ${j + 1}`,
+        slug: `tap-${j + 1}`,
+        m3u8: isM3u8 ? rawUrl : undefined,
+        embed: !isM3u8 ? rawUrl : undefined,
+      });
+    }
+    if (episodes.length > 0) {
+      const hasM3u8 = episodes.some((e) => Boolean(e.m3u8));
+      servers.push({
+        id: `${prefix}-${i}`,
+        provider,
+        serverName: `${provider} · ${srvLabel}${hasM3u8 ? " (HLS)" : " (Embed)"}`,
+        episodes,
+      });
+    }
+  }
+
+  // Prefer HLS m3u8 servers first
+  servers.sort((a, b) => {
+    const aHls = a.episodes.some((e) => Boolean(e.m3u8)) ? 0 : 1;
+    const bHls = b.episodes.some((e) => Boolean(e.m3u8)) ? 0 : 1;
+    return aHls - bHls;
+  });
+  return servers;
+}
+
+function mapMacCmsMovie(
+  item: MacCmsVodItem,
+  prefix: MacCmsPrefix,
+  idx: number
+): MovieItem {
+  const vodId = String(item.vod_id ?? idx);
+  const slug = `${prefix}-${vodId}`;
+  const pic = resolveImageUrl(item.vod_pic, "");
+  const remarks = item.vod_remarks?.trim() || "Full";
+  const year = item.vod_year?.trim() || "2026";
+  const genreName = item.type_name?.trim() || "AI Trung Quốc";
+  return {
+    id: slug,
+    slug,
+    title: item.vod_name?.trim() || `Phim AI #${vodId}`,
+    originalTitle: item.vod_sub?.trim() || item.vod_en?.trim() || genreName,
+    image: pic,
+    poster: pic,
+    year,
+    country: item.vod_area?.trim() || "Trung Quốc",
+    quality: "HD",
+    episode: remarks,
+    audio: "Vietsub / Raw CN",
+    badges: [remarks, "AI CN"],
+    genres: [genreName, "Trung Quốc"],
+    synopsis: stripHtml(item.vod_content || item.vod_blurb),
+    href: `/phim/${slug}`,
+  };
+}
+
+export async function fetchAiChineseMovies(
+  page = 1,
+  limit = 24
+): Promise<MovieItem[]> {
+  const [lziRes, mtShortRes, mtAnimeRes, bfRes] = await Promise.all([
+    fetchJsonWithCache<MacCmsVodResponse>(
+      `https://cj.lziapi.com/api.php/provide/vod/?ac=detail&t=52&pg=${page}`,
+      LIST_REVALIDATE_SEC
+    ),
+    fetchJsonWithCache<MacCmsVodResponse>(
+      `https://caiji.maotaizy.cc/api.php/provide/vod/?ac=detail&t=54&pg=${page}`,
+      LIST_REVALIDATE_SEC
+    ),
+    fetchJsonWithCache<MacCmsVodResponse>(
+      `https://caiji.maotaizy.cc/api.php/provide/vod/?ac=detail&t=56&pg=${page}`,
+      LIST_REVALIDATE_SEC
+    ),
+    fetchJsonWithCache<MacCmsVodResponse>(
+      `https://bfzyapi.com/api.php/provide/vod/?ac=detail&t=68&pg=${page}`,
+      LIST_REVALIDATE_SEC
+    ),
+  ]);
+
+  const lziItems = (lziRes?.list ?? []).map((item, idx) =>
+    mapMacCmsMovie(item, "lzi", idx)
+  );
+  const mtShortItems = (mtShortRes?.list ?? []).map((item, idx) =>
+    mapMacCmsMovie(item, "mt", idx)
+  );
+  const mtAnimeItems = (mtAnimeRes?.list ?? []).map((item, idx) =>
+    mapMacCmsMovie(item, "mt", idx + 100)
+  );
+  const bfItems = (bfRes?.list ?? []).map((item, idx) =>
+    mapMacCmsMovie(item, "bf", idx)
+  );
+
+  const merged: MovieItem[] = [];
+  const maxLen = Math.max(
+    lziItems.length,
+    mtShortItems.length,
+    mtAnimeItems.length,
+    bfItems.length
+  );
+  for (let i = 0; i < maxLen; i += 1) {
+    if (mtShortItems[i]) merged.push(mtShortItems[i]);
+    if (lziItems[i]) merged.push(lziItems[i]);
+    if (bfItems[i]) merged.push(bfItems[i]);
+    if (mtAnimeItems[i]) merged.push(mtAnimeItems[i]);
+  }
+  return dedupeMovies(merged).slice(0, limit);
+}
+
+export async function fetchRebirthIsekaiMovies(
+  page = 1,
+  limit = 24
+): Promise<MovieItem[]> {
+  const [viIsekai, viRebirth, mtReversal, bfReversal, ffShort] =
+    await Promise.all([
+      page === 1 ? searchLiveMovies("xuyên không", 12) : Promise.resolve([]),
+      page === 1 ? searchLiveMovies("trùng sinh", 12) : Promise.resolve([]),
+      fetchJsonWithCache<MacCmsVodResponse>(
+        `https://caiji.maotaizy.cc/api.php/provide/vod/?ac=detail&t=45&pg=${page}`,
+        LIST_REVALIDATE_SEC
+      ),
+      fetchJsonWithCache<MacCmsVodResponse>(
+        `https://bfzyapi.com/api.php/provide/vod/?ac=detail&t=62&pg=${page}`,
+        LIST_REVALIDATE_SEC
+      ),
+      fetchJsonWithCache<MacCmsVodResponse>(
+        `https://api.ffzyapi.com/api.php/provide/vod/?ac=detail&t=36&pg=${page}`,
+        LIST_REVALIDATE_SEC
+      ),
+    ]);
+
+  const mtItems = (mtReversal?.list ?? []).map((item, idx) =>
+    mapMacCmsMovie(item, "mt", idx)
+  );
+  const bfItems = (bfReversal?.list ?? []).map((item, idx) =>
+    mapMacCmsMovie(item, "bf", idx)
+  );
+  const ffItems = (ffShort?.list ?? []).map((item, idx) =>
+    mapMacCmsMovie(item, "ff", idx)
+  );
+
+  return dedupeMovies([
+    ...viIsekai,
+    ...viRebirth,
+    ...mtItems,
+    ...bfItems,
+    ...ffItems,
+  ]).slice(0, limit);
+}
+
+export async function fetchComicAdaptationMovies(
+  page = 1,
+  limit = 24
+): Promise<MovieItem[]> {
+  const [kkAnime, lziDonghua, mtDonghua] = await Promise.all([
+    fetchKkV1List("danh-sach/hoat-hinh", 14, page),
+    fetchJsonWithCache<MacCmsVodResponse>(
+      `https://cj.lziapi.com/api.php/provide/vod/?ac=detail&t=29&pg=${page}`,
+      LIST_REVALIDATE_SEC
+    ),
+    fetchJsonWithCache<MacCmsVodResponse>(
+      `https://caiji.maotaizy.cc/api.php/provide/vod/?ac=detail&t=30&pg=${page}`,
+      LIST_REVALIDATE_SEC
+    ),
+  ]);
+
+  const lziItems = (lziDonghua?.list ?? []).map((item, idx) =>
+    mapMacCmsMovie(item, "lzi", idx)
+  );
+  const mtItems = (mtDonghua?.list ?? []).map((item, idx) =>
+    mapMacCmsMovie(item, "mt", idx)
+  );
+
+  return dedupeMovies([...kkAnime, ...lziItems, ...mtItems]).slice(0, limit);
+}
+
+const MACCMS_SOURCES: Record<
+  MacCmsPrefix,
+  { provider: SourceProvider; baseUrl: string }
+> = {
+  lzi: { provider: "LZI-AI", baseUrl: "https://cj.lziapi.com/api.php/provide/vod/" },
+  mt: { provider: "Maotai-AI", baseUrl: "https://caiji.maotaizy.cc/api.php/provide/vod/" },
+  bf: { provider: "BFZY-AI", baseUrl: "https://bfzyapi.com/api.php/provide/vod/" },
+  ff: { provider: "FFZY", baseUrl: "https://api.ffzyapi.com/api.php/provide/vod/" },
+};
+
 export async function fetchMovieSourcesBySlug(
   slug: string
 ): Promise<MovieSourcesResult> {
-  const cleanSlug = encodeURIComponent(slug.trim());
+  const trimmedSlug = slug.trim();
+  const aiMatch = /^(lzi|mt|bf|ff)-(\d+)$/.exec(trimmedSlug);
+  if (aiMatch) {
+    const prefix = aiMatch[1] as MacCmsPrefix;
+    const vodId = aiMatch[2];
+    const sourceInfo = MACCMS_SOURCES[prefix];
+    const endpoint = `${sourceInfo.baseUrl}?ac=detail&ids=${vodId}`;
+    const vodRes = await fetchJsonWithCache<MacCmsVodResponse>(
+      endpoint,
+      DETAIL_REVALIDATE_SEC
+    );
+    const item = vodRes?.list?.[0];
+    if (!item) {
+      return {
+        slug: trimmedSlug,
+        movie: null,
+        servers: [],
+        fetchedAt: new Date().toISOString(),
+        activeProviders: [],
+      };
+    }
+    const servers = parseMacCmsServers(
+      sourceInfo.provider,
+      prefix,
+      item.vod_play_from,
+      item.vod_play_url
+    );
+    const movie = mapMacCmsMovie(item, prefix, 0);
+    movie.episodesCount = servers[0]?.episodes.length ?? 1;
+    return {
+      slug: trimmedSlug,
+      movie,
+      servers,
+      fetchedAt: new Date().toISOString(),
+      activeProviders: servers.length > 0 ? [sourceInfo.provider] : [],
+    };
+  }
+
+  const cleanSlug = encodeURIComponent(trimmedSlug);
 
   const [kkData, ophimData, nguoncData, vsmovData] = await Promise.all([
     fetchJsonWithCache<KkOphimDetailResponse>(
@@ -544,7 +830,7 @@ export async function searchLiveMovies(
   const q = keyword.trim();
   if (!q) return [];
 
-  const [kkRes, ncRes, vsRes] = await Promise.all([
+  const [kkRes, ncRes, vsRes, lziRes] = await Promise.all([
     fetchJsonWithCache<KkV1Response>(
       `https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(q)}&limit=${limit}`,
       120
@@ -555,6 +841,10 @@ export async function searchLiveMovies(
     ),
     fetchJsonWithCache<VsmovListResponse>(
       `https://vsmov.com/api/tim-kiem?keyword=${encodeURIComponent(q)}&limit=${limit}`,
+      120
+    ),
+    fetchJsonWithCache<MacCmsVodResponse>(
+      `https://cj.lziapi.com/api.php/provide/vod/?ac=detail&wd=${encodeURIComponent(q)}`,
       120
     ),
   ]);
@@ -587,7 +877,16 @@ export async function searchLiveMovies(
     href: `/phim/${item.slug ?? ""}`,
   }));
 
-  return dedupeMovies([...kkItems, ...vsItems, ...ncItems]).slice(0, limit);
+  const lziSearchItems = (lziRes?.list ?? [])
+    .slice(0, 6)
+    .map((item, idx) => mapMacCmsMovie(item, "lzi", idx));
+
+  return dedupeMovies([
+    ...kkItems,
+    ...vsItems,
+    ...ncItems,
+    ...lziSearchItems,
+  ]).slice(0, limit);
 }
 
 export async function fetchHomeCatalog(): Promise<HomeCatalogData> {
@@ -600,6 +899,9 @@ export async function fetchHomeCatalog(): Promise<HomeCatalogData> {
     koreanMovies,
     chineseMovies,
     vietnameseMovies,
+    aiChineseMovies,
+    rebirthMovies,
+    comicAdaptations,
   ] = await Promise.all([
     fetchLatestMoviesBatch(1),
     fetchKkV1List("danh-sach/phim-le", 24, 1),
@@ -609,6 +911,9 @@ export async function fetchHomeCatalog(): Promise<HomeCatalogData> {
     fetchKkV1List("quoc-gia/han-quoc", 24, 1),
     fetchKkV1List("quoc-gia/trung-quoc", 24, 1),
     fetchKkV1List("quoc-gia/viet-nam", 24, 1),
+    fetchAiChineseMovies(1, 24),
+    fetchRebirthIsekaiMovies(1, 24),
+    fetchComicAdaptationMovies(1, 24),
   ]);
 
   const settings: Record<string, string> = {};
@@ -676,6 +981,9 @@ export async function fetchHomeCatalog(): Promise<HomeCatalogData> {
     koreanMovies,
     chineseMovies,
     vietnameseMovies,
+    aiChineseMovies,
+    rebirthMovies,
+    comicAdaptations,
     adBannerText: settings.ad_banner_text || "",
     adBannerHref: settings.ad_banner_href || "",
   };

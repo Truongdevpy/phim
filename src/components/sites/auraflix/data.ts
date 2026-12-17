@@ -86,6 +86,10 @@ export const COUNTRY_MENU = [
 ];
 
 export const MORE_MENU = [
+  { label: "Phim AI Trung Quốc", href: "/danh-sach/phim-ai" },
+  { label: "Xuyên Không & Trùng Sinh", href: "/danh-sach/xuyen-khong" },
+  { label: "Phim Chuyển Thể Truyện", href: "/danh-sach/chuyen-the-truyen" },
+  { label: "Đọc Truyện Tranh (Manga)", href: "/manga" },
   { label: "Phim Hoạt Hình", href: "/danh-sach/hoat-hinh" },
   { label: "Phim Lẻ Mới", href: "/danh-sach/phim-le" },
   { label: "Phim Bộ Mới", href: "/danh-sach/phim-bo" },
@@ -97,7 +101,7 @@ export const MORE_MENU = [
 
 export const TOPIC_CARDS: TopicItem[] = [
   { id: "k-drama", title: "K-Drama Hàn Quốc", color: "#be4d7b", href: "/quoc-gia/han-quoc" },
-  { id: "c-historical", title: "Cổ Trang Trung Quốc", color: "#d17646", href: "/the-loai/co-trang" },
-  { id: "anime", title: "Hoạt Hình & Anime", color: "#6c47e5", href: "/danh-sach/hoat-hinh" },
-  { id: "horror", title: "Kinh Dị & Bí Ẩn", color: "#3e926f", href: "/the-loai/kinh-di" },
+  { id: "c-historical", title: "Xuyên Không & Trùng Sinh", color: "#d17646", href: "/danh-sach/xuyen-khong" },
+  { id: "ai-cn", title: "Phim AI Trung Quốc", color: "#3e926f", href: "/danh-sach/phim-ai" },
+  { id: "anime", title: "Chuyển Thể Truyện & 3D", color: "#6c47e5", href: "/danh-sach/chuyen-the-truyen" },
 ];

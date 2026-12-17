@@ -269,6 +269,33 @@ export function MovieSections({
         href="/quoc-gia/trung-quoc"
         items={catalog.chineseMovies}
       />
+      {(catalog.aiChineseMovies ?? []).length > 0 ? (
+        <MovieCarousel
+          title="PHIM AI TRUNG QUỐC"
+          accent="MỚI"
+          accentClass="text-emerald-400"
+          href="/danh-sach/phim-ai"
+          items={catalog.aiChineseMovies ?? []}
+        />
+      ) : null}
+      {(catalog.rebirthMovies ?? []).length > 0 ? (
+        <MovieCarousel
+          title="XUYÊN KHÔNG &"
+          accent="TRÙNG SINH"
+          accentClass="text-amber-300"
+          href="/danh-sach/xuyen-khong"
+          items={catalog.rebirthMovies ?? []}
+        />
+      ) : null}
+      {(catalog.comicAdaptations ?? []).length > 0 ? (
+        <MovieCarousel
+          title="CHUYỂN THỂ TRUYỆN &"
+          accent="TIÊN HIỆP 3D"
+          accentClass="text-cyan-300"
+          href="/danh-sach/chuyen-the-truyen"
+          items={catalog.comicAdaptations ?? []}
+        />
+      ) : null}
       <MovieCarousel
         title="HOẠT HÌNH &"
         accent="ANIME"

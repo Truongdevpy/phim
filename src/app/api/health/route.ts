@@ -48,6 +48,10 @@ export async function GET() {
     pingEndpoint("OPhim", "https://ophim1.com/v1/api/home"),
     pingEndpoint("NguonC", "https://phim.nguonc.com/api/films/phim-moi-cap-nhat?page=1"),
     pingEndpoint("VSMov", "https://vsmov.com/api/danh-sach/phim-moi-cap-nhat?page=1"),
+    pingEndpoint("LZI-AI", "https://cj.lziapi.com/api.php/provide/vod/?ac=list&t=52"),
+    pingEndpoint("Maotai-AI", "https://caiji.maotaizy.cc/api.php/provide/vod/?ac=list&t=54"),
+    pingEndpoint("BFZY-AI", "https://bfzyapi.com/api.php/provide/vod/?ac=list&t=68"),
+    pingEndpoint("FFZY", "https://api.ffzyapi.com/api.php/provide/vod/?ac=list&t=36"),
   ]);
 
   const healthySources = sources.filter((s) => s.ok).length;
