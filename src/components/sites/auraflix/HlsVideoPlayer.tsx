@@ -34,7 +34,16 @@ export default function HlsVideoPlayer({
     };
 
     if (Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true, maxBufferLength: 30 });
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        maxBufferLength: 45,
+        maxMaxBufferLength: 90,
+        backBufferLength: 30,
+        fragLoadingTimeOut: 20_000,
+        manifestLoadingTimeOut: 15_000,
+        fragLoadingMaxRetry: 4,
+      });
       hls.loadSource(src);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {

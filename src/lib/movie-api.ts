@@ -528,6 +528,97 @@ function parseMacCmsServers(
   return servers;
 }
 
+const zhViCache = new Map<string, string>();
+const HAS_CJK_RE = /[\u4e00-\u9fff]/;
+
+function formatChineseRemarksToVi(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "Full";
+  if (/已完结|全集完结|全集|完结/.test(s)) return "Hoàn tất";
+  const epMatch = /第?\s*(\d+)\s*集/.exec(s);
+  if (epMatch?.[1]) return `Tập ${epMatch[1]}`;
+  const updMatch = /更新至\s*(\d+)/.exec(s);
+  if (updMatch?.[1]) return `Cập nhật tập ${updMatch[1]}`;
+  if (/预告/.test(s)) return "Trailer";
+  return HAS_CJK_RE.test(s) ? "Full" : s;
+}
+
+function mapMacCmsGenreToVi(raw: string): string {
+  const s = raw.trim();
+  if (/AI漫剧|AI动漫/.test(s)) return "Hoạt hình AI";
+  if (/AI短剧/.test(s)) return "Phim ngắn AI";
+  if (/反转爽/.test(s)) return "Phản chuyển Sảng Văn";
+  if (/短剧/.test(s)) return "Phim ngắn TQ";
+  if (/国产动漫/.test(s)) return "Hoạt hình 3D";
+  return HAS_CJK_RE.test(s) ? "Phim AI Trung Quốc" : s;
+}
+
+async function translateZhBatchToVi(texts: string[]): Promise<string[]> {
+  if (texts.length === 0) return [];
+  const results = [...texts];
+  const pendingIndices: number[] = [];
+  const pendingTexts: string[] = [];
+
+  for (let i = 0; i < texts.length; i += 1) {
+    const t = texts[i]?.trim() ?? "";
+    if (!t || !HAS_CJK_RE.test(t)) continue;
+    const cached = zhViCache.get(t);
+    if (cached) {
+      results[i] = cached;
+    } else {
+      pendingIndices.push(i);
+      pendingTexts.push(t.replace(/\n+/g, " "));
+    }
+  }
+
+  if (pendingTexts.length === 0) return results;
+
+  try {
+    const joined = pendingTexts.join("\n");
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=vi&dt=t&q=${encodeURIComponent(joined)}`;
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(4000),
+      next: { revalidate: 86400 },
+    });
+    if (!res.ok) return results;
+    const json = (await res.json()) as [Array<[string, string]>];
+    const translatedJoined = (json?.[0] ?? []).map((seg) => seg?.[0] ?? "").join("");
+    const parts = translatedJoined.split("\n");
+    for (let k = 0; k < pendingIndices.length; k += 1) {
+      const idx = pendingIndices[k];
+      const out = parts[k]?.trim();
+      if (out) {
+        results[idx] = out;
+        if (zhViCache.size > 1500) zhViCache.clear();
+        zhViCache.set(pendingTexts[k], out);
+      }
+    }
+  } catch {
+    // Fallback gracefully to original title if translation endpoint times out
+  }
+
+  return results;
+}
+
+async function localizeMacCmsMovies(
+  movies: MovieItem[],
+  includeSynopsis = false
+): Promise<MovieItem[]> {
+  if (movies.length === 0) return movies;
+  const titles = movies.map((m) => m.title);
+  const translatedTitles = await translateZhBatchToVi(titles);
+  const translatedSynopses = includeSynopsis
+    ? await translateZhBatchToVi(movies.map((m) => (m.synopsis ?? "").slice(0, 350)))
+    : null;
+
+  return movies.map((m, idx) => ({
+    ...m,
+    title: translatedTitles[idx] || m.title,
+    originalTitle: HAS_CJK_RE.test(m.title) ? m.title : m.originalTitle,
+    synopsis: translatedSynopses?.[idx] || m.synopsis,
+  }));
+}
+
 function mapMacCmsMovie(
   item: MacCmsVodItem,
   prefix: MacCmsPrefix,
@@ -535,23 +626,27 @@ function mapMacCmsMovie(
 ): MovieItem {
   const vodId = String(item.vod_id ?? idx);
   const slug = `${prefix}-${vodId}`;
-  const pic = resolveImageUrl(item.vod_pic, "");
-  const remarks = item.vod_remarks?.trim() || "Full";
+  const rawPic = resolveImageUrl(item.vod_pic, "");
+  const pic = rawPic
+    ? `/api/proxy-image?url=${encodeURIComponent(rawPic)}`
+    : "";
+  const remarks = formatChineseRemarksToVi(item.vod_remarks ?? "");
   const year = item.vod_year?.trim() || "2026";
-  const genreName = item.type_name?.trim() || "AI Trung Quốc";
+  const genreName = mapMacCmsGenreToVi(item.type_name ?? "");
+  const rawTitle = item.vod_name?.trim() || `Phim AI #${vodId}`;
   return {
     id: slug,
     slug,
-    title: item.vod_name?.trim() || `Phim AI #${vodId}`,
-    originalTitle: item.vod_sub?.trim() || item.vod_en?.trim() || genreName,
+    title: rawTitle,
+    originalTitle: item.vod_sub?.trim() || item.vod_en?.trim() || rawTitle,
     image: pic,
     poster: pic,
     year,
-    country: item.vod_area?.trim() || "Trung Quốc",
+    country: "Trung Quốc",
     quality: "HD",
     episode: remarks,
-    audio: "Vietsub / Raw CN",
-    badges: [remarks, "AI CN"],
+    audio: "Vietsub / AI",
+    badges: [remarks, genreName],
     genres: [genreName, "Trung Quốc"],
     synopsis: stripHtml(item.vod_content || item.vod_blurb),
     href: `/phim/${slug}`,
@@ -607,7 +702,7 @@ export async function fetchAiChineseMovies(
     if (bfItems[i]) merged.push(bfItems[i]);
     if (mtAnimeItems[i]) merged.push(mtAnimeItems[i]);
   }
-  return dedupeMovies(merged).slice(0, limit);
+  return localizeMacCmsMovies(dedupeMovies(merged).slice(0, limit));
 }
 
 export async function fetchRebirthIsekaiMovies(
@@ -642,13 +737,15 @@ export async function fetchRebirthIsekaiMovies(
     mapMacCmsMovie(item, "ff", idx)
   );
 
-  return dedupeMovies([
-    ...viIsekai,
-    ...viRebirth,
-    ...mtItems,
-    ...bfItems,
-    ...ffItems,
-  ]).slice(0, limit);
+  return localizeMacCmsMovies(
+    dedupeMovies([
+      ...viIsekai,
+      ...viRebirth,
+      ...mtItems,
+      ...bfItems,
+      ...ffItems,
+    ]).slice(0, limit)
+  );
 }
 
 export async function fetchComicAdaptationMovies(
@@ -674,7 +771,9 @@ export async function fetchComicAdaptationMovies(
     mapMacCmsMovie(item, "mt", idx)
   );
 
-  return dedupeMovies([...kkAnime, ...lziItems, ...mtItems]).slice(0, limit);
+  return localizeMacCmsMovies(
+    dedupeMovies([...kkAnime, ...lziItems, ...mtItems]).slice(0, limit)
+  );
 }
 
 const MACCMS_SOURCES: Record<
@@ -717,7 +816,11 @@ export async function fetchMovieSourcesBySlug(
       item.vod_play_from,
       item.vod_play_url
     );
-    const movie = mapMacCmsMovie(item, prefix, 0);
+    const [localized] = await localizeMacCmsMovies(
+      [mapMacCmsMovie(item, prefix, 0)],
+      true
+    );
+    const movie = localized;
     movie.episodesCount = servers[0]?.episodes.length ?? 1;
     return {
       slug: trimmedSlug,

@@ -17,6 +17,7 @@ const CSP_DIRECTIVES = [
 const nextConfig: NextConfig = {
   output: "standalone",
   images: {
+    unoptimized: true,
     remotePatterns: [
       { protocol: "https", hostname: "phimimg.com" },
       { protocol: "https", hostname: "img.phimapi.com" },
