@@ -9,6 +9,7 @@ export interface HlsVideoPlayerProps {
   initialSeconds?: number;
   onFatalError: (reason: string) => void;
   onProgressTick?: (seconds: number) => void;
+  onTimeUpdate?: (seconds: number) => void;
   onEnded?: () => void;
 }
 
@@ -18,6 +19,7 @@ export default function HlsVideoPlayer({
   initialSeconds = 0,
   onFatalError,
   onProgressTick,
+  onTimeUpdate,
   onEnded,
 }: HlsVideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -83,6 +85,7 @@ export default function HlsVideoPlayer({
       playsInline
       poster={poster}
       onError={() => onFatalError("Không thể tải luồng video")}
+      onTimeUpdate={(e) => onTimeUpdate?.(e.currentTarget.currentTime)}
       onEnded={onEnded}
       className="h-full w-full"
     />

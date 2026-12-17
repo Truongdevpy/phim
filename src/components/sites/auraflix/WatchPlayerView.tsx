@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ExternalLink,
+  Languages,
   Lightbulb,
   Loader2,
   RefreshCw,
@@ -20,6 +21,7 @@ import type { MovieSourceServer } from "@/lib/movie-api";
 import { AdBannerSlot } from "./AdBannerSlot";
 import { AuraFlixChrome } from "./AuraFlixChrome";
 import type { MovieItem } from "./data";
+import { VietsubPanel, type SubtitleCue } from "./VietsubPanel";
 
 const HlsVideoPlayer = dynamic(() => import("./HlsVideoPlayer"), {
   ssr: false,
@@ -63,6 +65,11 @@ export function WatchPlayerView({
   const [commentError, setCommentError] = useState<string | null>(null);
   const [comments, setComments] = useState<DbComment[]>([]);
   const [failoverNotice, setFailoverNotice] = useState<string | null>(null);
+  const [subOpen, setSubOpen] = useState(false);
+  const [subCues, setSubCues] = useState<SubtitleCue[]>([]);
+  const [liveSubText, setLiveSubText] = useState("");
+  const [videoTimeSec, setVideoTimeSec] = useState(0);
+  const [subSize, setSubSize] = useState<"sm" | "md" | "lg">("md");
   const [failedServers, setFailedServers] = useState<Set<number>>(new Set());
   const [reportOpen, setReportOpen] = useState(false);
   const [reportSent, setReportSent] = useState(false);
@@ -387,12 +394,36 @@ export function WatchPlayerView({
                   initialSeconds={initialSeconds}
                   onFatalError={triggerFailover}
                   onProgressTick={handleProgressTick}
+                  onTimeUpdate={setVideoTimeSec}
                   onEnded={() => {
                     if (activeServer && currentEpIdx + 1 < activeServer.episodes.length) {
                       setAutoNextCountdown(5);
                     }
                   }}
                 />
+                {(() => {
+                  const cueText =
+                    subCues.find(
+                      (c) => videoTimeSec >= c.start && videoTimeSec <= c.end
+                    )?.text ?? "";
+                  const displaySub = liveSubText || cueText;
+                  if (!displaySub) return null;
+                  const sizeCls =
+                    subSize === "sm"
+                      ? "text-xs sm:text-sm"
+                      : subSize === "lg"
+                        ? "text-base sm:text-xl"
+                        : "text-sm sm:text-base";
+                  return (
+                    <div className="pointer-events-none absolute inset-x-4 bottom-14 z-10 flex justify-center">
+                      <span
+                        className={`max-w-[90%] rounded-lg bg-black/75 px-3.5 py-1.5 text-center font-bold leading-snug text-white shadow-lg [text-shadow:0_1px_3px_#000] ${sizeCls}`}
+                      >
+                        {displaySub}
+                      </span>
+                    </div>
+                  );
+                })()}
                 {autoNextCountdown !== null &&
                 activeServer &&
                 currentEpIdx + 1 < activeServer.episodes.length ? (
@@ -511,6 +542,18 @@ export function WatchPlayerView({
               ) : null}
               <button
                 type="button"
+                onClick={() => setSubOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition ${
+                  subOpen || subCues.length > 0 || Boolean(liveSubText)
+                    ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                    : "border-white/10 bg-white/[0.05] text-gray-300 hover:bg-white/10"
+                }`}
+              >
+                <Languages className="h-3.5 w-3.5" />
+                Vietsub Free
+              </button>
+              <button
+                type="button"
                 onClick={() => setCinema3d((v) => !v)}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold ${
                   cinema3d
@@ -546,6 +589,17 @@ export function WatchPlayerView({
               </button>
             </div>
           </div>
+
+          {subOpen ? (
+            <VietsubPanel
+              movieTitle={movie.title}
+              cues={subCues}
+              onCuesChange={setSubCues}
+              onLiveSubtitle={setLiveSubText}
+              fontSize={subSize}
+              onFontSizeChange={setSubSize}
+            />
+          ) : null}
 
           {reportOpen ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#141722] px-4 py-2.5 text-xs">
